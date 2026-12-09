@@ -1,0 +1,12 @@
+gcc_version:
+  - "14.3.1"
+  - "15.2.1"
+arm_release:
+  - "14.3.rel1"
+  - "15.2.rel1"
+arm_sha256:
+  - 8f6903f8ceb084d9227b9ef991490413014d991874a1e34074443c2a72b14dbd
+  - 597893282ac8c6ab1a4073977f2362990184599643b4c5ee34870a8215783a16
+
+zip_keys:
+  - [gcc_version, arm_release, arm_sha256]

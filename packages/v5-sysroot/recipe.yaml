@@ -1,14 +1,10 @@
-context:
-  version: "15.2.1"
-  arm_release: "15.2.rel1"
-
 package:
   name: v5-sysroot
-  version: ${{ version }}
+  version: ${{ gcc_version }}
 
 source:
   url: https://developer.arm.com/-/media/Files/downloads/gnu/${{ arm_release }}/binrel/arm-gnu-toolchain-${{ arm_release }}-x86_64-arm-none-eabi.tar.xz
-  sha256: 597893282ac8c6ab1a4073977f2362990184599643b4c5ee34870a8215783a16
+  sha256: ${{ arm_sha256 }}
 
 build:
   number: 0
@@ -19,7 +15,7 @@ build:
       - arm-none-eabi/include/**
       - arm-none-eabi/lib/*.specs
       - arm-none-eabi/lib/thumb/v7-a+simd/hard/**
-      - lib/gcc/arm-none-eabi/${{ version }}/thumb/v7-a+simd/hard/**
+      - lib/gcc/arm-none-eabi/${{ gcc_version }}/thumb/v7-a+simd/hard/**
     exclude:
       - "**/libgfortran.*"
       - "**/finclude/**"
@@ -33,8 +29,8 @@ tests:
         - arm-none-eabi/lib/nosys.specs
         - arm-none-eabi/lib/thumb/v7-a+simd/hard/libc.a
         - arm-none-eabi/lib/thumb/v7-a+simd/hard/libstdc++.a
-        - lib/gcc/arm-none-eabi/${{ version }}/thumb/v7-a+simd/hard/libgcc.a
-        - arm-none-eabi/include/c++/${{ version }}/arm-none-eabi/thumb/v7-a+simd/hard/bits/c++config.h
+        - lib/gcc/arm-none-eabi/${{ gcc_version }}/thumb/v7-a+simd/hard/libgcc.a
+        - arm-none-eabi/include/c++/${{ gcc_version }}/arm-none-eabi/thumb/v7-a+simd/hard/bits/c++config.h
 
 about:
   homepage: https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads

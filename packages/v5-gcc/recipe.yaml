@@ -1,14 +1,10 @@
-context:
-  version: "15.2.1"
-  arm_release: "15.2.rel1"
-
 package:
   name: v5-gcc
-  version: ${{ version }}
+  version: ${{ gcc_version }}
 
 source:
   url: https://developer.arm.com/-/media/Files/downloads/gnu/${{ arm_release }}/binrel/arm-gnu-toolchain-${{ arm_release }}-x86_64-arm-none-eabi.tar.xz
-  sha256: 597893282ac8c6ab1a4073977f2362990184599643b4c5ee34870a8215783a16
+  sha256: ${{ arm_sha256 }}
 
 build:
   number: 0
@@ -21,7 +17,7 @@ build:
       - arm-none-eabi/bin/**
       - arm-none-eabi/lib/ldscripts/**
       - lib/bfd-plugins/**
-      - lib/gcc/arm-none-eabi/${{ version }}/include/**
+      - lib/gcc/arm-none-eabi/${{ gcc_version }}/include/**
       - share/gdb/**
     exclude:
       - bin/*-gfortran
@@ -43,7 +39,7 @@ requirements:
     - ncurses
     - libstdcxx
   run:
-    - v5-sysroot ==${{ version }}
+    - v5-sysroot ==${{ gcc_version }}
 
 tests:
   - files:
