@@ -1,4 +1,4 @@
-# Platform
+# platform
 
 Toolchain, runtime and tools for building VEX V5 programs with [pixi](https://pixi.sh).
 
@@ -16,11 +16,10 @@ pixi run build
 Packages land in `output/`, which works as a local channel:
 
 ```toml
-channels = ["file:///path/to/Platform/output", "conda-forge"]
+channels = ["file:///path/to/platform/output", "conda-forge"]
 ```
 
 ## Licenses
 
-The files in this repository are MIT licensed. The packages they build carry their upstream licenses:
-the GNU toolchain is GPL-3.0 with the GCC runtime library exception for libgcc and libstdc++, and newlib
-is under its own collection of BSD-style licenses. Each package includes the upstream license text.
+The files in this repository are MIT licensed. Each package includes its upstream license text, and the toolchain
+packages link to their source.

@@ -7,7 +7,7 @@ source:
   sha256: ${{ arm_sha256 }}
 
 build:
-  number: 0
+  number: 1
   skip: not linux64
   script: cp -a bin libexec lib arm-none-eabi share "$PREFIX/"
   files:
@@ -58,5 +58,7 @@ about:
   description: |
     The compiler, binutils and gdb of the Arm GNU Toolchain ${{ arm_release }}. The target
     libraries come from v5-sysroot of the same version.
+
+    Source: https://developer.arm.com/-/media/Files/downloads/gnu/${{ arm_release }}/srcrel/arm-gnu-toolchain-src-snapshot-${{ arm_release }}.tar.xz
   license: GPL-3.0-or-later WITH GCC-exception-3.1 AND GPL-3.0-or-later AND LGPL-3.0-or-later
   license_file: license.txt
