@@ -1,0 +1,42 @@
+context:
+  kernel_version: "4.2.3"
+  kernel_sha256: 96e3615674598a2a7de2034b43cc0ecb12c6d0f5a005e2974993c271122470fa
+  lvgl_version: "9.2.0"
+  lvgl_sha256: 28ff83a873460d1e211ddaab5b7743ec998d63908b23d4021676711f173d4303
+
+package:
+  name: rz-pros
+  version: ${{ kernel_version }}
+
+build:
+  number: 0
+  noarch: generic
+  script:
+    - mkdir -p "$PREFIX/share/rz-pros" "$PREFIX/etc/conda/activate.d"
+    - cp "$RECIPE_DIR"/cmake/*.cmake "$PREFIX/share/rz-pros/"
+    - sed -i -e "s/@KERNEL_VERSION@/${{ kernel_version }}/" -e "s/@KERNEL_SHA256@/${{ kernel_sha256 }}/" -e "s/@LVGL_VERSION@/${{ lvgl_version }}/" -e "s/@LVGL_SHA256@/${{ lvgl_sha256 }}/" "$PREFIX/share/rz-pros/rz-pros-config.cmake"
+    - cp "$RECIPE_DIR/activate.sh" "$PREFIX/etc/conda/activate.d/rz-pros.sh"
+
+requirements:
+  run:
+    - v5-gcc 14.3.*
+    - cmake >=4.0
+    - ninja
+
+tests:
+  - files:
+      recipe:
+        - tests/
+    script:
+      - export XDG_CACHE_HOME="$PWD/cache"
+      - cmake -S tests/project -B build
+      - cmake --build build
+      - test -f build/robot.bin
+
+about:
+  homepage: https://github.com/RaidZeroLib/platform
+  summary: Build PROS projects for VEX V5 with CMake
+  description: |
+    CMake support for PROS kernel ${{ kernel_version }} with liblvgl ${{ lvgl_version }}. Both are downloaded from PROS
+    on first configure and are not redistributed.
+  license: MIT
