@@ -1,0 +1,29 @@
+package:
+  name: {{package}}
+  version: 0.1.0
+
+source:
+  path: ..
+
+build:
+  number: 0
+  noarch: generic
+  script:
+    # Installing only copies files, so the host's compiler will do
+    - cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX="$PREFIX"
+    - cmake --install build
+
+requirements:
+  build:
+    - gxx
+    - v5-cmake 0.1.*
+  run:
+    - v5-cmake 0.1.*
+
+tests:
+  - requirements:
+      run:
+        - gxx
+    script:
+      # Builds the library in a project of its own, as in a team's, for V5 and the host
+      - cmake -DPREFIX="$PREFIX" -DHOST=ON -DLIBRARIES={{name}} -P "$PREFIX/share/v5-cmake/check-library.cmake"

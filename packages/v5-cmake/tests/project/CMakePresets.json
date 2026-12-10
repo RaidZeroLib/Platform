@@ -1,0 +1,11 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "v5",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "toolchainFile": "$env{CONDA_PREFIX}/share/v5-cmake/v5-toolchain.cmake"
+    }
+  ]
+}
