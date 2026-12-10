@@ -1,0 +1,11 @@
+[workspace]
+name = "{{name}}"
+channels = ["https://prefix.dev/ryan4253/raidzerolib", "https://prefix.dev/conda-forge"]
+platforms = ["linux-64"]
+
+[dependencies]
+rz-pros = "~=@VERSION@"
+
+[tasks.build]
+description = "Build for V5"
+cmd = "cmake --preset v5 && cmake --build build"
