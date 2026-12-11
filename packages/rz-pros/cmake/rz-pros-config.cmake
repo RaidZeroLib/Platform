@@ -1,4 +1,12 @@
-include_guard(GLOBAL)
+# Per directory, like the standard libraries set below
+include_guard(DIRECTORY)
+
+find_package(v5-cmake REQUIRED)
+
+if(NOT CMAKE_C_COMPILER MATCHES "arm-none-eabi")
+    message(FATAL_ERROR "rz-pros builds for V5 with its toolchain. Configure with `cmake --preset v5`, or pass "
+        "--toolchain \"$ENV{CONDA_PREFIX}/share/v5-cmake/v5-toolchain.cmake\".")
+endif()
 
 set(RZ_PROS_KERNEL_VERSION @KERNEL_VERSION@)
 set(RZ_PROS_LVGL_VERSION @LVGL_VERSION@)
@@ -39,6 +47,7 @@ _rz_pros_fetch(liblvgl@${RZ_PROS_LVGL_VERSION}
 
 set(_firmware "${RZ_PROS_KERNEL_DIR}/firmware")
 add_library(pros::kernel INTERFACE IMPORTED)
+v5_platform(pros::kernel)
 target_include_directories(pros::kernel INTERFACE "${RZ_PROS_KERNEL_DIR}/include" "${RZ_PROS_LVGL_DIR}/include")
 target_compile_definitions(pros::kernel INTERFACE
     _POSIX_THREADS _UNIX98_THREAD_MUTEX_ATTRIBUTES _POSIX_TIMERS _POSIX_MONOTONIC_CLOCK
@@ -46,28 +55,13 @@ target_compile_definitions(pros::kernel INTERFACE
 target_compile_options(pros::kernel INTERFACE
     -ffunction-sections -fdata-sections -funwind-tables $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-psabi>)
 # PROS links its own libc and libm, so only libgcc and libstdc++ come from the toolchain. The order
-# of the libraries matches PROS's and decides which of several weak definitions is used.
+# of the libraries matches PROS's and decides which of several weak definitions is used. They are the standard
+# libraries, which end every link line, so libraries without a platform can use them too.
 target_link_options(pros::kernel INTERFACE
     -nostdlib -funwind-tables
     "LINKER:-T,${_firmware}/v5.ld,-T,${_firmware}/v5-common.ld"
     "LINKER:--gc-sections,--no-warn-rwx-segments,--sort-section=alignment,--sort-common")
-target_link_libraries(pros::kernel INTERFACE
-    -Wl,--start-group
-    ${_firmware}/libc.a ${RZ_PROS_LVGL_DIR}/firmware/liblvgl.a ${_firmware}/libm.a ${_firmware}/libpros.a
-    -lgcc -lstdc++
-    -Wl,--end-group)
-
-# A robot program from src/ and include/, built as <project>.elf and <project>.bin.
-function(v5_project)
-    file(GLOB_RECURSE sources CONFIGURE_DEPENDS
-        src/*.c src/*.cpp src/*.cc src/*.c++ src/*.s src/*.S)
-    set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-    add_executable(${PROJECT_NAME} ${sources})
-    set_target_properties(${PROJECT_NAME} PROPERTIES
-        SUFFIX .elf C_STANDARD 23 CXX_STANDARD 26 CXX_SCAN_FOR_MODULES OFF)
-    target_include_directories(${PROJECT_NAME} PRIVATE include)
-    target_link_libraries(${PROJECT_NAME} PRIVATE pros::kernel)
-    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-        COMMAND ${CMAKE_OBJCOPY} -O binary -R .hot_init $<TARGET_FILE:${PROJECT_NAME}> ${PROJECT_NAME}.bin
-        BYPRODUCTS ${PROJECT_NAME}.bin)
-endfunction()
+set(_libraries "-Wl,--start-group ${_firmware}/libc.a ${RZ_PROS_LVGL_DIR}/firmware/liblvgl.a ${_firmware}/libm.a \
+${_firmware}/libpros.a -lgcc -lstdc++ -Wl,--end-group")
+set(CMAKE_C_STANDARD_LIBRARIES "${_libraries}")
+set(CMAKE_CXX_STANDARD_LIBRARIES "${_libraries}")

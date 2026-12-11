@@ -9,19 +9,23 @@ package:
   version: ${{ kernel_version }}
 
 build:
-  number: 0
+  number: 1
   noarch: generic
   script:
-    - mkdir -p "$PREFIX/share/rz-pros" "$PREFIX/etc/conda/activate.d"
+    - mkdir -p "$PREFIX/share/rz-pros"
     - cp "$RECIPE_DIR"/cmake/*.cmake "$PREFIX/share/rz-pros/"
+    # The project and library rz new creates, with {{name}} for their name, a C++ identifier such as MyLib, and
+    # {{package}} for a library's conda package's, the name in lowercase
+    - cp -R "$RECIPE_DIR/templates" "$PREFIX/share/rz-pros/"
+    # Their environments start on this version
+    - sed -i "s/@VERSION@/$PKG_VERSION/" "$PREFIX"/share/rz-pros/templates/*/pixi.toml
     - sed -i -e "s/@KERNEL_VERSION@/${{ kernel_version }}/" -e "s/@KERNEL_SHA256@/${{ kernel_sha256 }}/" -e "s/@LVGL_VERSION@/${{ lvgl_version }}/" -e "s/@LVGL_SHA256@/${{ lvgl_sha256 }}/" "$PREFIX/share/rz-pros/rz-pros-config.cmake"
-    - cp "$RECIPE_DIR/activate.sh" "$PREFIX/etc/conda/activate.d/rz-pros.sh"
 
 requirements:
   run:
+    - v5-cmake 0.1.*
+    # PROS's kernel and LVGL are built with GCC 14
     - v5-gcc 14.3.*
-    - cmake >=4.0
-    - ninja
 
 tests:
   - files:
@@ -29,9 +33,33 @@ tests:
         - tests/
     script:
       - export XDG_CACHE_HOME="$PWD/cache"
-      - cmake -S tests/project -B build
-      - cmake --build build
-      - test -f build/robot.bin
+      # The templates build as rz new creates them
+      - |
+        new() {
+          cp -R "$CONDA_PREFIX/share/rz-pros/templates/$1" "$2"
+          find "$2" -depth -name '*{{name}}*' -execdir sh -c 'mv "$1" "$(echo "$1" | sed s/{{name}}/'"$2"'/g)"' _ {} \;
+          find "$2" -type f -exec sed -i -e "s/[{][{]name[}][}]/$2/g" -e "s/[{][{]package[}][}]/$(echo "$2" | tr A-Z a-z)/g" {} +
+        }
+        new project robot
+        new library Timer
+        grep -q 'rz-pros = "~=[0-9]' robot/pixi.toml
+        grep -q 'rz-pros = "~=[0-9]' Timer/pixi.toml
+      - test -f robot/.gitignore
+      - cmake -S robot --preset v5
+      - cmake --build robot/build
+      - grep -q "Hello from robot" robot/build/robot.bin
+      # The library template builds its example, and packages
+      - grep -qx "  name. timer" Timer/recipe/recipe.yaml
+      - cmake -S Timer --preset v5
+      - cmake --build Timer/build
+      - grep -q "Timer:" Timer/build/example.bin
+      - cmake --install Timer/build --prefix timer-install
+      - test -f timer-install/include/Timer/Timer.hpp
+      - cmake -DPREFIX="$PWD/timer-install" -DLIBRARIES=Timer -P "$CONDA_PREFIX/share/v5-cmake/check-library.cmake"
+      # A library without a platform still links PROS's libm, and v5::asset reads assets with PROS's GCC 14
+      - cmake -S tests/library --preset v5
+      - cmake --build tests/library/build
+      - grep -q "Read with v5::asset on GCC 14" tests/library/build/robot.bin
 
 about:
   homepage: https://github.com/RaidZeroLib/platform

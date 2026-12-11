@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 4.0)
+project(robot C CXX)
+find_package(v5-cmake REQUIRED)
+find_package(rz-pros REQUIRED)
+include(distance.cmake)
+v5_program(robot SOURCES src/main.cpp ASSETS static PLATFORM pros::kernel LIBRARIES distance)
