@@ -1,0 +1,14 @@
+[workspace]
+name = "{{name}}"
+channels = ["https://prefix.dev/ryan4253/raidzerolib", "https://prefix.dev/conda-forge"]
+platforms = ["linux-64"]
+
+[dependencies]
+v5-cmake = "~=@VERSION@"
+# The tests, built and run with the host's compiler
+gxx = "15.*"
+gtest = "1.*"
+
+[tasks.test]
+description = "Build and run the tests"
+cmd = "cmake --preset test && cmake --build build && ./build/{{name}}-test"

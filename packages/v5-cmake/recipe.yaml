@@ -1,0 +1,217 @@
+package:
+  name: v5-cmake
+  version: 0.1.0
+
+build:
+  number: 0
+  noarch: generic
+  script:
+    - mkdir -p "$PREFIX/share/v5-cmake"
+    - cp "$RECIPE_DIR"/cmake/*.cmake "$PREFIX/share/v5-cmake/"
+    - cp -R "$RECIPE_DIR/include" "$PREFIX/share/v5-cmake/"
+    # The library rz new creates, with {{name}} for the library's name, a C++ identifier such as MyLib, and {{package}}
+    # for its conda package's, the name in lowercase
+    - cp -R "$RECIPE_DIR/templates" "$PREFIX/share/v5-cmake/"
+    # Its environment starts on this version
+    - sed -i "s/@VERSION@/$PKG_VERSION/" "$PREFIX/share/v5-cmake/templates/library/pixi.toml"
+
+requirements:
+  run:
+    # Platforms pin the version they're built with
+    - v5-gcc
+    - cmake >=4.0
+    - ninja
+
+tests:
+  - files:
+      recipe:
+        - tests/
+    requirements:
+      run:
+        # For building a library with the host's compiler, and testing it
+        - gxx
+        - gtest
+    script:
+      # As an author builds, with the preset
+      - cmake -S tests/project --preset v5
+      - cmake --build tests/project/build
+      - grep -q "Hello from an asset" tests/project/build/robot.bin
+      - grep -q "include/c++" tests/project/build/compile_commands.json
+      - grep -q "Hello from a library!" tests/project/build/robot.bin
+      - grep -q "Stamped by the sign library" tests/project/build/robot.bin
+      - grep -q -- -Werror tests/project/build/compile_commands.json
+      # Each target compiles with its own standard: the program with the one it names, greeter with C++20
+      - grep -A1 -- -std=gnu++23 tests/project/build/compile_commands.json | grep '"file"' | grep -q src/main.cpp
+      - grep -A1 -- -std=gnu++20 tests/project/build/compile_commands.json | grep '"file"' | grep -q src/greeter/greeter.cpp
+      # The libraries from v5_library, installed as source and compiled from their files in another project
+      - cmake --install tests/project/build --prefix install
+      # A library's file can be in a folder, with paths still relative to the project
+      - test -f install/share/punctuation/cmake/punctuation.cmake
+      - test ! -e install/share/greeter/src/robot
+      - test -f install/include/greeter/greeter.hpp
+      - test -f install/share/greeter/src/greeter/detail.hpp
+      - test -f install/share/sign/static/stamp.txt
+      - test -f install/include/Sign/stamp/stamp.hpp
+      # Each library installs as its own component, so a repository of several libraries can package each one apart
+      - cmake --install tests/project/build --prefix install-greeter --component greeter
+      - test -f install-greeter/share/cmake/greeter/greeterConfig.cmake
+      - test -f install-greeter/share/greeter/static/greeter/signature.txt
+      - test ! -e install-greeter/share/punctuation
+      - test ! -e install-greeter/include/punctuation
+      - test ! -e install/include/greeter/robot
+      - cmake -S tests/consumer -B consumer -G Ninja --toolchain "$CONDA_PREFIX/share/v5-cmake/v5-toolchain.cmake" -DCMAKE_PREFIX_PATH="$PWD/install"
+      - cmake --build consumer
+      - grep -q "Hello from a library!" consumer/consumer.bin
+      - grep -q -- "-isystem $PWD/install/include" consumer/compile_commands.json
+      - if grep -q -- -Werror consumer/compile_commands.json; then exit 1; fi
+      # The team's compile options, definitions, include folders and flags reach its own sources, but not the libraries'
+      - |
+        for setting in -Wundef TEAM_DEFINITION team-include TEAM_FLAG; do
+          grep -A1 -- "$setting" consumer/compile_commands.json | grep '"file"' | grep -q src/main.cpp
+          if grep -A1 -- "$setting" consumer/compile_commands.json | grep '"file"' | grep -q /share/; then
+            echo "$setting reached a library"; exit 1
+          fi
+        done
+      - grep -q "Signed by the greeter library" consumer/consumer.bin
+      - grep -q "Stamped by the sign library" consumer/consumer.bin
+      # Each installed library builds in a project of its own, as the check in a library's recipe does. greeter's file
+      # finds its platform there itself, as a library's recipe would have rz-pros installed.
+      - cp -R tests/platform/share install/
+      - cmake -DPREFIX="$PWD/install" -P "$CONDA_PREFIX/share/v5-cmake/check-library.cmake"
+      # LIBRARIES checks only the libraries named, and stops on one that isn't there
+      - cmake -DPREFIX="$PWD/install" -DLIBRARIES=sign -P "$CONDA_PREFIX/share/v5-cmake/check-library.cmake" > only-sign.log
+      - grep -q "Checked sign$" only-sign.log
+      # A second prefix checked from the same folder is checked itself, not the first one again
+      - |
+        cp -R install install-broken
+        echo '#error broken' >> install-broken/include/Sign/stamp/stamp.hpp
+        if cmake -DPREFIX="$PWD/install-broken" -DLIBRARIES=sign -P "$CONDA_PREFIX/share/v5-cmake/check-library.cmake" > broken.log 2>&1; then
+          echo "checked the first prefix again"; exit 1
+        fi
+        grep -q "#error broken" broken.log || { cat broken.log; exit 1; }
+      - |
+        if cmake -DPREFIX="$PWD/install" -DLIBRARIES=nothing -P "$CONDA_PREFIX/share/v5-cmake/check-library.cmake" > nothing.log 2>&1; then
+          echo "checked a library that isn't there"; exit 1
+        fi
+        grep -q "found no library nothing from v5_library" nothing.log || { cat nothing.log; exit 1; }
+      - |
+        cmake -S tests/leaky -B leaky -G Ninja --toolchain "$CONDA_PREFIX/share/v5-cmake/v5-toolchain.cmake"
+        cmake --install leaky --prefix install-leaky
+        if cmake -DPREFIX="$PWD/install-leaky" -P "$CONDA_PREFIX/share/v5-cmake/check-library.cmake" > leaky.log 2>&1; then
+          echo "leaky passed the check"; exit 1
+        fi
+        grep -q "leaky doesn't build on V5 in a project of its own" leaky.log || { cat leaky.log; exit 1; }
+        # The library's sources compile in the check too, not only its headers
+        if cmake -DPREFIX="$PWD/install-leaky" -DLIBRARIES=unbuilt -P "$CONDA_PREFIX/share/v5-cmake/check-library.cmake" > unbuilt.log 2>&1; then
+          echo "unbuilt passed the check"; exit 1
+        fi
+        grep -q "secret.hpp: No such file" unbuilt.log || { cat unbuilt.log; exit 1; }
+        # Headers compile with the standard their library says it needs
+        if cmake -DPREFIX="$PWD/install-leaky" -DLIBRARIES=understated -P "$CONDA_PREFIX/share/v5-cmake/check-library.cmake" > understated.log 2>&1; then
+          echo "understated passed the check"; exit 1
+        fi
+        grep -q "expected" understated.log || { cat understated.log; exit 1; }
+      # Mistakes that would break a library in a team's project stop the author's configure, with a message saying why
+      - |
+        mistake() {
+          if cmake -S tests/mistakes -B "mistakes/$1" -G Ninja --toolchain "$CONDA_PREFIX/share/v5-cmake/v5-toolchain.cmake" -DMISTAKE="$1" > "mistakes/$1.log" 2>&1; then
+            echo "$1 configured"; exit 1
+          fi
+          tr -s ' \n' ' ' < "mistakes/$1.log" | grep -q "$2" || { cat "mistakes/$1.log"; exit 1; }
+        }
+        mkdir -p mistakes
+        mistake two-libraries "give second its own file"
+        mistake missing-headers "has HEADERS include/missing, which doesn't exist"
+        mistake missing-source "has SOURCES src/typo, which doesn't exist"
+        mistake empty-keyword "v5_library(mistake) has SOURCES with nothing after it"
+        mistake empty-platform "v5_library(mistake) has PLATFORM with nothing after it"
+        mistake headers-escape "has HEADERS include/../src, which isn't in include/"
+        mistake asset-outside "has ASSETS ../platform, which is outside the project"
+        mistake bare-sources "was given src: name sources with SOURCES"
+        mistake no-standard "v5_library(mistake) needs CXX_STANDARD, the oldest C++ standard its code needs"
+        mistake unknown-standard "has CXX_STANDARD 21, which isn't a C++ standard this compiler supports"
+        mistake library-below-dependency "v5_library(mistake) has CXX_STANDARD 20, but links newer, which needs C++23: raise it to 23"
+        mistake program-below-library "v5_program(robot) has CXX_STANDARD 20, but links newer, which needs C++23"
+        mistake program-below-indirect "v5_program(robot) has CXX_STANDARD 20, but links wrapper, which needs C++23 through newer"
+        mistake no-headers "needs HEADERS, the files and folders of include/ it ships, such as include/mistake"
+        mistake headers-outside-include "has HEADERS src, which isn't in include/"
+        mistake no-folder-sources "has SOURCES static, which holds no sources"
+        mistake shared-file "include/mistake/mistake.hpp, which mistake ships too"
+        mistake added-source "extra.cpp, which doesn't ship with it"
+        mistake include-folder "src, which doesn't ship with it"
+        mistake folder-definitions "mistake gets AUTHOR_DEFINITION from add_compile_definitions, which a team's project won't give it"
+        mistake project-target "links helper, which a team's project won't have"
+        mistake header-only-asset "v5_library(mistake) has ASSETS but no SOURCES"
+        mistake asset-same-name "has the assets static/data.txt and static/mistake/data.txt, both named data.txt"
+        mistake missing-asset "has ASSETS static/missing.txt, which doesn't exist"
+        mistake program-without-sources "v5_program(robot) needs SOURCES, the files and folders of its sources"
+        mistake no-platform "needs PLATFORM, the platform it runs on"
+        mistake unknown-platform "runs on test::platfrom, which isn't a target"
+        mistake not-a-platform "runs on helper, which isn't a platform"
+        mistake two-platforms "does not agree with the value of V5_PLATFORM"
+        mistake library-not-a-platform "v5_library(mistake) runs on helper, which isn't a platform"
+        mistake missing-library "links nothing::here, which isn't a target: find its package first, such as find_package(nothing)"
+        mistake test-on-v5 "v5_test(tests) is a test that runs on this computer, but this build uses the V5 toolchain"
+        mistake private-platform "mistake links test::platform: pass it as v5_library(mistake PLATFORM test::platform)"
+        mistake public-platform "mistake links test::platform: pass it as v5_library(mistake PLATFORM test::platform)"
+        mistake target-collision "find_package(greeter) found the library greeter, but this project already has a target named greeter"
+      # Not mistakes, which configure
+      - |
+        for fine in absolute-sources private-dependency platform-alias cxx-sources; do
+          cmake -S tests/mistakes -B "mistakes/$fine" -G Ninja --toolchain "$CONDA_PREFIX/share/v5-cmake/v5-toolchain.cmake" -DMISTAKE="$fine"
+        done
+      # An asset name that isn't one fails to link, as an undefined v5::asset
+      - |
+        cmake -S tests/mistakes -B mistakes/asset-typo -G Ninja --toolchain "$CONDA_PREFIX/share/v5-cmake/v5-toolchain.cmake" -DMISTAKE=asset-typo
+        if cmake --build mistakes/asset-typo > mistakes/asset-typo.log 2>&1; then
+          echo "asset-typo linked"; exit 1
+        fi
+        grep "undefined reference" mistakes/asset-typo.log | grep -q "v5::asset<" || { cat mistakes/asset-typo.log; exit 1; }
+      # A library also builds with the host's compiler, assets included, for its tests from v5_test, but a program doesn't
+      - cmake -S tests/host -B host -G Ninja
+      - cmake --build host
+      - host/counter-test
+      # Assets still link with link-time optimization, with each function compiled apart
+      - cmake -S tests/host -B host-lto -G Ninja "-DCMAKE_CXX_FLAGS=-flto -flto-partition=max"
+      - cmake --build host-lto
+      - host-lto/counter-test
+      - grep -A1 -- -fno-lto host-lto/compile_commands.json | grep '"file"' | grep -q counter-assets.cpp
+      - cmake --install host --prefix install-host
+      - cmake -DPREFIX="$PWD/install-host" -DHOST=ON -P "$CONDA_PREFIX/share/v5-cmake/check-library.cmake"
+      - |
+        if cmake -S tests/mistakes -B mistakes/host -G Ninja -DMISTAKE=no-platform > mistakes/host.log 2>&1; then
+          echo "a program configured for the host"; exit 1
+        fi
+        tr -s ' \n' ' ' < mistakes/host.log | grep -q "v5_program(robot) is a program for V5, but this build doesn't use the V5 toolchain" || { cat mistakes/host.log; exit 1; }
+      # The library template builds as rz new creates it, runs its test, and packages, also as header-only
+      - |
+        cp -R "$CONDA_PREFIX/share/v5-cmake/templates/library" units
+        find units -depth -name '*{{name}}*' -execdir sh -c 'mv "$1" "$(echo "$1" | sed s/{{name}}/units/g)"' _ {} \;
+        find units -type f -exec sed -i -e 's/[{][{]name[}][}]/units/g' -e 's/[{][{]package[}][}]/units/g' {} +
+        grep -q "name: units" units/recipe/recipe.yaml
+        # Its environment has what its build and tests use
+        grep -q 'v5-cmake = "~=[0-9]' units/pixi.toml
+        grep -q '^gxx = ' units/pixi.toml
+        grep -q '^gtest = ' units/pixi.toml
+        test -f units/include/units/units.hpp
+        cmake -S units --preset test
+        cmake --build units/build
+        units/build/units-test
+        cmake -S units -B units/package -G Ninja
+        cmake --install units/package --prefix units-install
+        cmake -DPREFIX="$PWD/units-install" -DHOST=ON -P "$CONDA_PREFIX/share/v5-cmake/check-library.cmake"
+        sed -i 's/ SOURCES src\/units//' units/cmake/units.cmake
+        rm -r units/src units/test
+        cmake -S units -B units/header-only -G Ninja
+        cmake --install units/header-only --prefix header-only-install
+        test ! -e header-only-install/share/units/src
+        cmake -DPREFIX="$PWD/header-only-install" -DHOST=ON -P "$CONDA_PREFIX/share/v5-cmake/check-library.cmake"
+
+about:
+  homepage: https://github.com/RaidZeroLib/platform
+  summary: Build VEX V5 programs and libraries with CMake
+  description: |
+    v5_program, v5_library and v5_test, v5::asset for reading assets, the toolchain file, check-library.cmake for
+    library recipes to test with, and the template for a library without a platform. Programs run on a platform, such
+    as rz-pros, libraries ship as source that each project compiles, and their tests run on the host.
+  license: MIT

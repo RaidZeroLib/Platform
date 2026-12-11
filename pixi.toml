@@ -7,5 +7,6 @@ platforms = ["linux-64"]
 rattler-build = ">=0.81,<0.82"
 
 [tasks]
-build = "rattler-build build --recipe-dir packages --output-dir output --skip-existing local"
+# Each package by name: templates also contain recipes, which are for the projects rz new creates
+build = "rattler-build build -r packages/v5-sysroot -r packages/v5-gcc -r packages/v5-cmake -r packages/rz-pros --output-dir output --skip-existing local"
 clean = "rm -rf output"
